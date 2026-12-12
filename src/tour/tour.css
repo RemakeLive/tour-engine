@@ -1,0 +1,15 @@
+/* Tour-only styles; all selectors are scoped to the tour elements. */
+.ui-tour-overlay { position: fixed; inset: 0; z-index: 2147483000; }
+.ui-tour-hole { position: absolute; border-radius: 8px; box-shadow: 0 0 0 9999px rgb(0 0 0 / 55%); transition: all 200ms; }
+.ui-tour-popover { position: absolute; box-sizing: border-box; display: flex; max-width: 19rem; flex-direction: column; gap: 8px; border-radius: 8px; border: 1px solid rgb(255 255 255 / 15%); background: #17171f; padding: 16px; color: white; box-shadow: 0 20px 25px -5px rgb(0 0 0 / 10%), 0 8px 10px -6px rgb(0 0 0 / 10%); font-family: sans-serif; }
+.ui-tour-progress { font-size: 11px; color: #8b8b96; }
+.ui-tour-title { margin: 0; font-size: 16px; font-weight: 600; line-height: 20px; }
+.ui-tour-body { margin: 0; font-size: 14px; line-height: 20px; color: #c8c8d2; }
+.ui-tour-row { margin-top: 8px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.ui-tour-button { cursor: pointer; border-radius: 6px; border: 1px solid rgb(255 255 255 / 15%); background: #262631; padding: 4px 12px; font: 500 14px/20px sans-serif; color: white; }
+.ui-tour-button:hover { background: #343442; }
+.ui-tour-button-primary { border-color: transparent; background: #2563eb; }
+.ui-tour-button-primary:hover { background: #3b82f6; }
+.ui-tour-button:disabled { cursor: not-allowed; opacity: .5; }
+.ui-tour-close { align-self: flex-end; cursor: pointer; border: 0; background: transparent; color: inherit; font: inherit; }
+@media (prefers-reduced-motion: reduce) { .ui-tour-hole { transition: none; } }
