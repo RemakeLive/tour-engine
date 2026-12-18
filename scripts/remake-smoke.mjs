@@ -1,21 +1,34 @@
 import assert from 'node:assert/strict';
-import { readFile, realpath, stat } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import { waitForTourFinished } from './tour-finished.mjs';
 
-if (!process.env.REMAKE_UI_ROOT) throw new Error('Set REMAKE_UI_ROOT to the isolated consumer containing Vue and @remakelive/ui');
+if (!process.env.REMAKE_UI_TARBALL) throw new Error('Set REMAKE_UI_TARBALL to the Remake UI prerelease tarball');
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const consumer = await realpath(process.env.REMAKE_UI_ROOT);
-const modules = await realpath(path.join(consumer, 'node_modules'));
-if (!modules.startsWith(`${consumer}${path.sep}`)) throw new Error('Consumer node_modules must be inside REMAKE_UI_ROOT');
-for (const name of ['vue', '@remakelive/ui']) {
-  const installed = await realpath(path.join(modules, name));
-  if (!installed.startsWith(`${modules}${path.sep}`)) throw new Error(`${name} resolves outside the isolated consumer`);
-}
-assert.ok((await stat(path.join(modules, '@remakelive/ui/dist/index.js'))).isFile());
+const archive = await readFile(process.env.REMAKE_UI_TARBALL);
+assert.equal(
+  createHash('sha256').update(archive).digest('hex'),
+  'a8cc13e6f314b97ab0fbc3fa6b59abaea98e9ed54ec6d7da1aa668c3ebdf5da3',
+  'Remake UI archive checksum mismatch',
+);
+const archiveParent = path.dirname(path.resolve(process.env.REMAKE_UI_TARBALL));
+const consumer = await mkdtemp(path.join(archiveParent, 'verified-'));
+const parent = await realpath(archiveParent);
+const modules = await realpath(path.join(parent, 'node_modules'));
+if (!modules.startsWith(`${parent}${path.sep}`)) throw new Error('Vue node_modules must be inside the tarball parent');
+const vue = await realpath(path.join(modules, 'vue'));
+if (!vue.startsWith(`${modules}${path.sep}`)) throw new Error('Vue resolves outside the tarball parent');
+const installed = path.join(consumer, 'node_modules', '@remakelive', 'ui');
+await mkdir(installed, { recursive: true });
+execFileSync('tar', ['-xzf', '-', '-C', installed, '--strip-components=1'], { input: archive });
+const ui = await realpath(installed);
+if (!ui.startsWith(`${await realpath(consumer)}${path.sep}`)) throw new Error('Remake UI resolves outside the fresh consumer');
+assert.ok((await stat(path.join(ui, 'dist/index.js'))).isFile());
 const result = await build({
   entryPoints: [path.join(root, 'scripts/remake-fixture.js')],
   bundle: true,
@@ -30,7 +43,14 @@ const result = await build({
     setup(builder) {
       builder.onResolve({ filter: /^(vue|@remakelive\/ui)(\/.*)?$/ }, async args => {
         if (args.pluginData?.fromConsumer) return;
-        return builder.resolve(args.path, { resolveDir: consumer, kind: args.kind, pluginData: { fromConsumer: true } });
+        const resolved = await builder.resolve(args.path, {
+          resolveDir: consumer, kind: args.kind, pluginData: { fromConsumer: true },
+        });
+        if (resolved.errors.length) return resolved;
+        const file = await realpath(resolved.path);
+        const expected = args.path === 'vue' || args.path.startsWith('vue/') ? vue : ui;
+        if (!file.startsWith(`${expected}${path.sep}`)) throw new Error(`${args.path} resolved outside its verified package`);
+        return resolved;
       });
     },
   }],

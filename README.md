@@ -81,18 +81,18 @@ The unit suite uses happy-dom, which does not reproduce real layout, scrolling, 
 
 ### Optional Remake UI integration
 
-This separate check uses the published Remake UI prerelease, not a registry release or a local TikTools checkout. It requires network access during setup and is not part of base CI. From this repository:
+This separate check uses the published Remake UI prerelease, not a registry release or a local TikTools checkout. It requires network access during setup and is not part of base CI. The script checks the tarball's SHA-256 before extracting the verified bytes into a fresh consumer, using Vue installed alongside the tarball. From this repository:
 
 ```sh
-mkdir -p .tmp
-consumer=$(mktemp -d "$PWD/.tmp/remake-XXXXXX")
-npm install --prefix "$consumer" --no-audit --no-fund --ignore-scripts vue@3.5.47
-curl -fsSL -o "$consumer/remake-ui.tgz" \
-  https://github.com/RemakeLive/remake-ui/releases/download/v0.1.0-dev.0/remakelive-ui-0.1.0-dev.0.tgz
-echo "a8cc13e6f314b97ab0fbc3fa6b59abaea98e9ed54ec6d7da1aa668c3ebdf5da3  $consumer/remake-ui.tgz" | sha256sum -c -
-mkdir -p "$consumer/node_modules/@remakelive/ui"
-tar -xzf "$consumer/remake-ui.tgz" -C "$consumer/node_modules/@remakelive/ui" --strip-components=1
-REMAKE_UI_ROOT="$consumer" npm run test:remake
+(
+  set -e
+  mkdir -p .tmp
+  consumer=$(mktemp -d "$PWD/.tmp/remake-XXXXXX")
+  npm install --prefix "$consumer" --no-audit --no-fund --ignore-scripts vue@3.5.47
+  curl -fsSL -o "$consumer/remake-ui.tgz" \
+    https://github.com/RemakeLive/remake-ui/releases/download/v0.1.0-dev.0/remakelive-ui-0.1.0-dev.0.tgz
+  REMAKE_UI_TARBALL="$consumer/remake-ui.tgz" npm run test:remake
+)
 ```
 
 ## Origin and license
