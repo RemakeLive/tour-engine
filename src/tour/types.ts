@@ -3,6 +3,13 @@ export type TourTarget = string | (() => Element | null);
 export type TourPlacement = 'auto' | 'top' | 'bottom' | 'left' | 'right';
 export type TourAlign = 'start' | 'center' | 'end';
 
+export interface TourLabels {
+  next: string;
+  back: string;
+  done: string;
+  skip: string;
+}
+
 export interface TourStepContext {
   direction: TourDirection;
   index: number;
@@ -85,7 +92,7 @@ export interface TourOptions {
   formatProgress?: (index: number, total: number) => string;
   /** Called after a target is rendered. */
   onStep?: (index: number, step: TourStep) => void;
-  /** Called exactly once: true when the final Done/Next completes the tour. */
+  /** Called once: true on reaching the end, including empty or skipped steps; false on stop or error. */
   onFinish?: (completed: boolean) => void;
   /** Called for prepare/navigation/runtime errors. Without it errors are logged. */
   onError?: (error: unknown) => void;
@@ -95,6 +102,8 @@ export interface TourOptions {
   /** Inject the bundled tour stylesheet. Pass false when providing your own CSS
    * or loading the exported tour.css. Defaults to true. */
   injectStyles?: boolean;
+  /** Nonce for the injected style element. The first injection owns the style. */
+  nonce?: string;
   /** Start on step zero immediately. Externally controlled guides pass false
    * and choose the first step with `moveTo`. Defaults to true. */
   autoStart?: boolean;
@@ -112,7 +121,7 @@ export interface TourOptions {
   popoverClass?: string;
   /** Animate overlay movement. Defaults to true. */
   animated?: boolean;
-  /** Smoothly scroll targets into view. Defaults to true. */
+  /** Smoothly scroll targets into view. Defaults to the reduced-motion preference. */
   smoothScroll?: boolean;
   onNextClick?: () => void;
   onBackClick?: () => void;
@@ -126,9 +135,9 @@ export interface TourHandle {
   current(): number;
   next(): void;
   back(): void;
-  /** Resolves true when the last step completes, false when skipped/stopped. */
+  /** Resolves true on reaching the end (including empty or missing skipped steps), false on abort/error. */
   finished: Promise<boolean>;
-  /** Jump directly to a zero-based step index in externally controlled guides. */
+  /** Jump to a valid integer index; supersedes a pending move or resumes a paused tour. */
   moveTo(index: number): void;
   /** Re-measure the active target and reposition the overlay. */
   refresh(): void;

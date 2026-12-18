@@ -5,33 +5,38 @@ import {
 } from './styles.js';
 import {
   blocksManualAdvance, completionEvents, completionMatches, editableTarget,
-  effectiveCompletion, performAction, resolveTarget, visibleTarget, waitDelay,
+  effectiveCompletion, focusableControl, isTextControl, performAction, resolveTarget, visibleTarget,
 } from './dom.js';
 import type {
-  TourAlign, TourDirection, TourHandle,
+  TourAlign, TourDirection, TourHandle, TourLabels,
   TourOptions, TourPlacement, TourStep, TourStepContext,
 } from './types.js';
 
 let tourIds = 0;
+const activeTours = new WeakMap<Document, { handle: TourHandle; invoker: HTMLElement | null }>();
 export function startTour(
   steps: TourStep[],
-  labels: { next: string; back: string; done: string; skip: string },
+  labels: TourLabels,
   options: TourOptions = {},
 ): TourHandle {
   const tourId = ++tourIds;
   let index = 0;
-  let closed = false;
-  let moving = false;
+  let phase: 'idle' | 'moving' | 'rendered' | 'recovery' | 'closed' = 'idle';
+  const previous = activeTours.get(document);
+  const focused = document.activeElement;
+  const invoker = previous ? previous.invoker : (focused instanceof HTMLElement && focused.isConnected ? focused : null);
   let interactionAdvanced = false;
   let token = 0;
   let poller: ReturnType<typeof setInterval> | undefined;
   let performTimer: ReturnType<typeof setTimeout> | undefined;
+  let waitTimer: ReturnType<typeof setTimeout> | undefined;
+  let resolveWait: (() => void) | undefined;
   let resizeObserver: ResizeObserver | null = null;
   let currentElement: Element | null = null;
   let currentStep: TourStep | null = null;
   const listeners: Array<{ element: Element; type: string; listener: EventListener }> = [];
 
-  if (options.injectStyles !== false) ensureTourStyles();
+  if (options.injectStyles !== false) ensureTourStyles(options.nonce);
   const overlay = document.createElement('div');
   overlay.className = OVERLAY_CLASSES;
   overlay.style.margin = '0';
@@ -71,6 +76,11 @@ export function startTour(
   }
 
   function clearStepArtifacts(): void {
+    if (waitTimer !== undefined) clearTimeout(waitTimer);
+    waitTimer = undefined;
+    const wake = resolveWait;
+    resolveWait = undefined;
+    wake?.();
     if (poller !== undefined) clearInterval(poller);
     poller = undefined;
     if (performTimer !== undefined) clearTimeout(performTimer);
@@ -79,7 +89,26 @@ export function startTour(
     resizeObserver = null;
     removeListenerRegistrations();
     currentElement?.classList.remove(ACTIVE_CLASSES);
+    currentElement = null;
+    currentStep = null;
+    overlay.style.visibility = 'hidden';
+    overlay.style.pointerEvents = 'none';
+    pop.replaceChildren();
+    pop.removeAttribute('aria-modal');
     interactionAdvanced = false;
+  }
+
+  function live(version: number): boolean { return phase !== 'closed' && token === version; }
+
+  function waitDelay(): Promise<void> {
+    return new Promise((resolve) => {
+      resolveWait = resolve;
+      waitTimer = setTimeout(() => {
+        waitTimer = undefined;
+        resolveWait = undefined;
+        resolve();
+      }, 40);
+    });
   }
 
   async function applyNavigate(step: TourStep, context: TourStepContext): Promise<void> {
@@ -104,9 +133,12 @@ export function startTour(
   async function waitForTarget(step: TourStep, version: number): Promise<Element | null> {
     const timeout = step.timeoutMs ?? options.defaultTimeoutMs ?? 2000;
     const started = Date.now();
-    while (!closed && token === version) {
+    while (live(version)) {
       const element = resolveTarget(step.selector);
-      if (element && visibleTarget(element) && additionalWaitReady(step)) return element;
+      if (!live(version)) return null;
+      const ready = element && visibleTarget(element) && additionalWaitReady(step);
+      if (!live(version)) return null;
+      if (ready) return element;
       if (Date.now() - started >= timeout) return null;
       await waitDelay();
     }
@@ -117,45 +149,43 @@ export function startTour(
     index += direction === 'backward' ? -1 : 1;
   }
 
-  async function showStep(direction: TourDirection): Promise<void> {
-    const version = ++token;
-    clearStepArtifacts();
-    currentElement = null;
-    currentStep = null;
-
-    while (!closed && token === version) {
-      const step = steps[index];
-      if (!step) {
-        close(true);
-        return;
-      }
-      const context: TourStepContext = { direction, index, step };
-      try {
-        await applyNavigate(step, context);
-        if (closed || token !== version) return;
-        await step.prepare?.(context);
-        if (closed || token !== version) return;
-        const element = await waitForTarget(step, version);
-        if (closed || token !== version) return;
-        if (element) {
-          render(element, step);
+  async function showStep(direction: TourDirection, version: number): Promise<void> {
+    try {
+      while (live(version)) {
+        const step = steps[index];
+        if (!step) {
+          close(true);
           return;
         }
-      } catch (error) {
-        fail(error);
-        return;
+        const context: TourStepContext = { direction, index, step };
+        await applyNavigate(step, context);
+        if (!live(version)) return;
+        await step.prepare?.(context);
+        if (!live(version)) return;
+        const element = await waitForTarget(step, version);
+        if (!live(version)) return;
+        if (element) {
+          render(element, step, version);
+          return;
+        }
+        const recovery = options.onTargetMissing?.(step, index);
+        if (!live(version)) return;
+        if (recovery === false) {
+          phase = 'recovery';
+          return;
+        }
+        if (step.onMissing === 'stop') {
+          close(false);
+          return;
+        }
+        missingStepDirection(direction);
+        if (index < 0) {
+          close(false);
+          return;
+        }
       }
-
-      if (options.onTargetMissing?.(step, index) === false) return;
-      if (step.onMissing === 'stop') {
-        close(false);
-        return;
-      }
-      missingStepDirection(direction);
-      if (index < 0) {
-        close(false);
-        return;
-      }
+    } catch (error) {
+      if (live(version)) fail(error);
     }
   }
 
@@ -165,16 +195,18 @@ export function startTour(
   }
 
   function forwardFromInteraction(): void {
-    if (interactionAdvanced || closed) return;
+    if (interactionAdvanced || phase !== 'rendered') return;
     interactionAdvanced = true;
-    go(1);
+    if (options.controlled) forward();
+    else go(1);
   }
 
   function setupCompletion(element: Element, step: TourStep): void {
     const completion = effectiveCompletion(step);
     if (completion) {
-      const listener = () => {
-        if (completionMatches(element, completion)) forwardFromInteraction();
+      const listener: EventListener = (event) => {
+        const target = event.target instanceof Element ? event.target : element;
+        if (!overlay.contains(target) && completionMatches(target, completion)) forwardFromInteraction();
       };
       for (const type of completionEvents(completion)) listen(element, type, listener);
     }
@@ -187,7 +219,7 @@ export function startTour(
             forwardFromInteraction();
           }
         } catch (error) {
-          fail(error);
+          if (phase === 'rendered') fail(error);
         }
       }, 100);
     }
@@ -197,7 +229,18 @@ export function startTour(
     const mode = step.focus ?? (effectiveCompletion(step) ? 'target' : 'popover');
     if (mode === 'none') return;
     if (mode === 'target' && element instanceof HTMLElement) {
-      element.focus({ preventScroll: true });
+      const completion = effectiveCompletion(step);
+      const selector = 'button, a[href], input, select, textarea, [tabindex], [contenteditable="true"]';
+      const eligible = (candidate: HTMLElement): boolean => {
+        if (overlay.contains(candidate) || !focusableControl(candidate)) return false;
+        if (candidate.tabIndex < 0 && !candidate.hasAttribute('tabindex') && !candidate.isContentEditable) return false;
+        if (completion?.type === 'input') return isTextControl(candidate);
+        if (completion?.type === 'select') return candidate instanceof HTMLSelectElement;
+        if (completion?.type === 'check') return candidate instanceof HTMLInputElement && ['checkbox', 'radio'].includes(candidate.type);
+        return true;
+      };
+      const target = [element, ...Array.from(element.querySelectorAll<HTMLElement>(selector))].find(eligible);
+      target?.focus({ preventScroll: true });
       return;
     }
     if (mode === 'popover') {
@@ -206,15 +249,18 @@ export function startTour(
     }
   }
 
-  function render(element: Element, step: TourStep): void {
-    if (closed) return;
+  function render(element: Element, step: TourStep, version: number): void {
+    if (!live(version)) return;
     currentElement?.classList.remove(ACTIVE_CLASSES);
     currentElement = element;
     currentStep = step;
     element.classList.add(ACTIVE_CLASSES);
     syncOverlayHost(element);
+    if (!live(version)) return;
     overlay.style.visibility = 'visible';
-    element.scrollIntoView({ block: 'nearest', behavior: options.smoothScroll === false ? 'auto' : 'smooth' });
+    const smooth = options.smoothScroll ?? !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    element.scrollIntoView({ block: 'nearest', behavior: smooth ? 'smooth' : 'instant' });
+    if (!live(version)) return;
 
     pop.innerHTML = '';
     const titleId = `tiktools-tour-title-${tourId}-${index}`;
@@ -225,10 +271,11 @@ export function startTour(
       closeButton.textContent = '×';
       closeButton.setAttribute('aria-label', options.closeText ?? labels.skip);
       closeButton.title = options.closeText ?? labels.skip;
-      closeButton.onclick = () => requestClose();
+      closeButton.onclick = () => { if (live(version) && phase === 'rendered') requestClose(); };
       pop.append(closeButton);
     }
     const progressText = step.progressText ?? options.formatProgress?.(index, steps.length) ?? `${index + 1} / ${steps.length}`;
+    if (!live(version)) return;
     if (options.progress !== false && progressText) {
       const progress = document.createElement('span');
       progress.className = PROGRESS_CLASSES;
@@ -240,11 +287,15 @@ export function startTour(
     title.className = TITLE_CLASSES;
     if (step.titleHtml !== undefined) title.innerHTML = step.titleHtml;
     else title.textContent = step.title;
+    if (!live(version)) return;
     const body = document.createElement('div');
+    body.id = `${titleId}-body`;
     body.className = BODY_CLASSES;
     if (step.bodyHtml !== undefined) body.innerHTML = step.bodyHtml;
     else body.textContent = step.body;
+    if (!live(version)) return;
     pop.setAttribute('aria-labelledby', titleId);
+    pop.setAttribute('aria-describedby', body.id);
 
     const row = document.createElement('div');
     row.className = ROW_CLASSES;
@@ -252,42 +303,57 @@ export function startTour(
     skip.type = 'button';
     skip.className = BUTTON_CLASSES;
     skip.textContent = labels.skip;
-    skip.onclick = () => stop();
+    skip.onclick = () => { if (live(version) && phase === 'rendered') stop(); };
     const back = document.createElement('button');
     back.type = 'button';
     back.className = `${BUTTON_CLASSES} ui-tour-back`;
     back.textContent = labels.back;
     back.disabled = index === 0;
-    back.onclick = () => backward();
+    back.onclick = () => { if (live(version) && phase === 'rendered') backward(); };
     if (!options.controlled) row.append(skip);
     if (options.showBack !== false) row.append(back);
 
     const handsOff = blocksManualAdvance(step);
-    overlay.style.pointerEvents = handsOff ? 'none' : 'auto';
+    const focus = step.focus ?? (effectiveCompletion(step) ? 'target' : 'popover');
+    const modal = !handsOff && focus === 'popover' && step.perform?.type !== 'focus';
+    if (modal) pop.setAttribute('aria-modal', 'true');
+    else pop.removeAttribute('aria-modal');
+    overlay.style.pointerEvents = modal ? 'auto' : 'none';
     pop.style.pointerEvents = 'auto';
     if (!handsOff && options.showNext !== false) {
       const next = document.createElement('button');
       next.type = 'button';
       next.className = `${PRIMARY_BUTTON_CLASSES} ui-tour-next`;
       next.textContent = index === steps.length - 1 ? labels.done : labels.next;
-      next.onclick = () => forward();
+      next.onclick = () => { if (live(version) && phase === 'rendered') forward(); };
       row.append(next);
     }
 
     pop.append(title, body, row);
+    if (!live(version)) return;
+    pop.scrollTop = 0;
+    body.scrollTop = 0;
+    phase = 'rendered';
     setupCompletion(element, step);
     if (step.perform) {
       performTimer = setTimeout(() => {
-        if (!closed && currentElement === element && step.perform) performAction(element, step.perform);
+        try {
+          if (live(version) && phase === 'rendered' && currentElement === element && step.perform) performAction(element, step.perform);
+        } catch (error) { if (live(version)) fail(error); }
       }, step.performDelayMs ?? options.performDelayMs ?? 150);
     }
     if (typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(() => layout());
+      resizeObserver = new ResizeObserver(() => {
+        try { layout(); } catch (error) { if (live(version)) fail(error); }
+      });
       resizeObserver.observe(element);
+      resizeObserver.observe(pop);
     }
     layout();
+    if (!live(version)) return;
     focusTarget(element, step);
-    options.onStep?.(index, step);
+    if (!live(version)) return;
+    invoke(() => options.onStep?.(index, step));
   }
 
   function popoverCoordinates(
@@ -337,7 +403,7 @@ export function startTour(
   }
 
   function layout(): void {
-    if (closed || !currentElement || !currentStep) return;
+    if (phase !== 'rendered' || !currentElement || !currentStep) return;
     const rect = currentElement.getBoundingClientRect();
     const pad = 6;
     hole.style.top = `${rect.top - pad}px`;
@@ -370,53 +436,88 @@ export function startTour(
   }
 
   function forward(): void {
+    if (phase !== 'rendered') return;
     if (!options.controlled) {
       go(1);
       return;
     }
-    if (index === steps.length - 1) (options.onDoneClick ?? options.onNextClick)?.();
-    else options.onNextClick?.();
+    invoke(index === steps.length - 1 ? (options.onDoneClick ?? options.onNextClick) : options.onNextClick);
   }
 
   function backward(): void {
+    if (phase !== 'rendered' || index === 0) return;
     if (!options.controlled) {
       go(-1);
       return;
     }
-    options.onBackClick?.();
+    invoke(options.onBackClick);
   }
 
   function requestClose(): void {
+    if (phase !== 'rendered') return;
     if (!options.controlled) {
       stop();
       return;
     }
-    if (options.onCloseClick) options.onCloseClick();
+    if (options.onCloseClick) invoke(options.onCloseClick);
     else stop();
   }
 
-  function moveTo(nextIndex: number): void {
-    if (moving || closed || nextIndex < 0 || nextIndex >= steps.length) return;
-    const direction: TourDirection = nextIndex < index ? 'backward' : 'forward';
-    moving = true;
+  function invoke(callback: (() => void) | undefined): void {
+    if (!callback || phase !== 'rendered') return;
+    const version = token;
+    try {
+      Promise.resolve(callback()).catch((error: unknown) => { if (live(version)) fail(error); });
+    } catch (error) {
+      if (live(version)) fail(error);
+    }
+  }
+
+  function begin(nextIndex: number, direction: TourDirection): void {
+    const version = ++token;
+    phase = 'moving';
+    clearStepArtifacts();
+    if (!live(version)) return;
     index = nextIndex;
-    void showStep(direction).finally(() => {
-      moving = false;
-    });
+    void showStep(direction, version);
+  }
+
+  function moveTo(nextIndex: number): void {
+    if (phase === 'closed' || !Number.isInteger(nextIndex) || nextIndex < 0 || nextIndex >= steps.length) return;
+    const direction: TourDirection = nextIndex < index ? 'backward' : 'forward';
+    begin(nextIndex, direction);
   }
 
   function go(delta: number): void {
-    if (moving || closed) return;
+    if (phase !== 'rendered') return;
     if (delta < 0 && index === 0) return;
-    moving = true;
-    index += delta;
-    void showStep(delta < 0 ? 'backward' : 'forward').finally(() => {
-      moving = false;
-    });
+    begin(index + delta, delta < 0 ? 'backward' : 'forward');
+  }
+
+  function trapTab(event: KeyboardEvent): void {
+    if (event.key !== 'Tab' || pop.getAttribute('aria-modal') !== 'true') return;
+    const focusable = Array.from(pop.querySelectorAll<HTMLElement>(
+      'a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]',
+    )).filter((element) => element.tabIndex >= 0 && focusableControl(element))
+      .sort((left, right) => (left.tabIndex || Number.MAX_SAFE_INTEGER) - (right.tabIndex || Number.MAX_SAFE_INTEGER));
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (!first || !last) {
+      event.preventDefault();
+      pop.focus();
+    } else if (event.shiftKey && (document.activeElement === first || !pop.contains(document.activeElement) || document.activeElement === pop)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || !pop.contains(document.activeElement) || document.activeElement === pop)) {
+      event.preventDefault();
+      first.focus();
+    }
   }
 
   function keyboard(event: KeyboardEvent): void {
-    if (closed || options.keyboard === false) return;
+    if (phase !== 'rendered') return;
+    trapTab(event);
+    if (options.keyboard === false) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       requestClose();
@@ -442,13 +543,11 @@ export function startTour(
     if (settled) return;
     settled = true;
     settleFinished(completed);
-    options.onFinish?.(completed);
+    try { void Promise.resolve(options.onFinish?.(completed)).catch(() => {}); } catch { /* Completion must remain settled. */ }
   }
 
   function cleanup(): void {
     clearStepArtifacts();
-    currentElement = null;
-    currentStep = null;
     token += 1;
     window.removeEventListener('resize', layout);
     window.removeEventListener('scroll', layout, true);
@@ -457,16 +556,23 @@ export function startTour(
   }
 
   function close(completed: boolean): void {
-    if (closed) return;
-    closed = true;
+    if (phase === 'closed') return;
+    phase = 'closed';
     cleanup();
+    if (activeTours.get(document)?.handle === handle) activeTours.delete(document);
+    if (invoker?.isConnected && !invoker.matches(':disabled') && !invoker.closest('[hidden], [inert], dialog:not([open])')) {
+      try { invoker.focus({ preventScroll: true }); } catch { /* A host may remove or disable the invoker. */ }
+    }
     settle(completed);
   }
 
   function fail(error: unknown): void {
+    if (phase === 'closed') return;
     try {
-      if (options.onError) options.onError(error);
+      if (options.onError) void Promise.resolve(options.onError(error)).catch(() => {});
       else console.error(error);
+    } catch {
+      // Host error reporting cannot prevent cleanup.
     } finally {
       close(false);
     }
@@ -483,16 +589,9 @@ export function startTour(
   window.addEventListener('scroll', layout, true);
   window.addEventListener('keydown', keyboard, true);
 
-  if (options.autoStart !== false) {
-    moving = true;
-    void showStep('forward').finally(() => {
-      moving = false;
-    });
-  }
-
-  return {
+  const handle: TourHandle = {
     stop,
-    active: () => !closed,
+    active: () => phase !== 'closed',
     current: () => index,
     next: forward,
     back: backward,
@@ -501,4 +600,11 @@ export function startTour(
     refresh: layout,
     element: () => currentElement,
   };
+  activeTours.set(document, { handle, invoker });
+  previous?.handle.stop();
+  if (activeTours.get(document)?.handle === handle) {
+    if (steps.length === 0) close(true);
+    else if (options.autoStart !== false) begin(0, 'forward');
+  }
+  return handle;
 }

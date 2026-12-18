@@ -11,8 +11,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --include=dev
+      - run: npm run typecheck
       - run: npm run build
       - run: git diff --exit-code -- src/tour/css.generated.ts
-      - run: npm test
-      - run: npm pack --dry-run
+      - run: npm test -- --maxWorkers=1 --no-file-parallelism
+      - run: npm run test:package -- --built
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run test:browser

@@ -11,10 +11,11 @@ export const ROW_CLASSES = 'ui-tour-row';
 export const BUTTON_CLASSES = 'ui-tour-button';
 export const PRIMARY_BUTTON_CLASSES = `${BUTTON_CLASSES} ui-tour-button-primary`;
 
-export function ensureTourStyles(): void {
+export function ensureTourStyles(nonce?: string): void {
   if (document.getElementById('tour-engine-styles')) return;
   const style = document.createElement('style');
   style.id = 'tour-engine-styles';
+  if (nonce !== undefined) style.nonce = nonce;
   style.textContent = css;
   document.head.append(style);
 }

@@ -1,14 +1,8 @@
-import { afterEach, expect, test, vi } from 'vitest';
-import { startTour } from '../src/index.js';
+import { expect, test, vi } from 'vitest';
+import { startTour } from './support/tour.js';
 
 const labels = { next: 'Next', back: 'Back', done: 'Done', skip: 'Skip' };
 const step = { selector: '#target', title: 'First', body: 'Body' };
-
-afterEach(() => {
-  vi.useRealTimers();
-  document.head.innerHTML = '';
-  document.body.innerHTML = '';
-});
 
 test('a throwing advance predicate reports once and tears down the tour', async () => {
   document.body.innerHTML = '<button id="target">Target</button>';
