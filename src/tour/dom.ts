@@ -1,5 +1,50 @@
 import type { TourCompletion, TourDemoAction, TourStep, TourTarget } from './types.js';
 
+function composedParent(el: Element): Element | null {
+  const root = el.getRootNode();
+  return el.assignedSlot ?? el.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
+}
+
+export function hasBlockingModal(root: Document | ShadowRoot, invoker: Element): boolean {
+  const dialogs = root.querySelectorAll('dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]');
+  for (const dialog of Array.from(dialogs)) {
+    let containsInvoker = false;
+    for (let el: Element | null = invoker; el; el = composedParent(el)) {
+      if (el === dialog) {
+        containsInvoker = true;
+        break;
+      }
+    }
+    if (containsInvoker) continue;
+    let hidden = false;
+    for (let el: Element | null = dialog; el; el = composedParent(el)) {
+      if (el.matches('[hidden], [inert], [aria-hidden="true"], dialog:not([open])')) {
+        hidden = true;
+        break;
+      }
+      if (typeof dialog.checkVisibility !== 'function') {
+        const style = window.getComputedStyle(el);
+        if (style.display === 'none' || style.visibility === 'hidden') {
+          hidden = true;
+          break;
+        }
+      }
+    }
+    if (hidden || (typeof dialog.checkVisibility === 'function' && !dialog.checkVisibility({ checkVisibilityCSS: true }))) continue;
+    if (dialog.getAttribute('aria-modal') === 'true') return true;
+    try {
+      if (typeof CSS !== 'undefined' && typeof CSS.supports === 'function'
+        && CSS.supports('selector(:modal)') && dialog.matches(':modal')) return true;
+    } catch {
+      // Native modal focus restrictions still apply when the selector is unavailable.
+    }
+  }
+  for (const el of Array.from(root.querySelectorAll('*'))) {
+    if (el.shadowRoot && hasBlockingModal(el.shadowRoot, invoker)) return true;
+  }
+  return false;
+}
+
 export function isTextControl(element: Element): element is HTMLInputElement | HTMLTextAreaElement {
   return element instanceof HTMLTextAreaElement || (element instanceof HTMLInputElement
     && !['checkbox', 'radio', 'button', 'submit', 'reset', 'image', 'hidden'].includes(element.type));

@@ -16,7 +16,7 @@ npm pack
 Install the GitHub release in a separate consumer project:
 
 ```sh
-npm install https://github.com/RemakeLive/tour-engine/releases/download/v0.2.1/remakelive-tour-engine-0.2.1.tgz
+npm install https://github.com/RemakeLive/tour-engine/releases/download/v0.2.0/remakelive-tour-engine-0.2.0.tgz
 ```
 
 Alternatively, install a locally built tarball with `npm install /path/to/remakelive-tour-engine-0.2.1.tgz`.

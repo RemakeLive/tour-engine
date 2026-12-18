@@ -5,7 +5,7 @@ import {
 } from './styles.js';
 import {
   blocksManualAdvance, completionEvents, completionMatches, editableTarget,
-  effectiveCompletion, focusableControl, isTextControl, performAction, resolveTarget, visibleTarget,
+  effectiveCompletion, focusableControl, hasBlockingModal, isTextControl, performAction, resolveTarget, visibleTarget,
 } from './dom.js';
 import type {
   TourAlign, TourDirection, TourHandle, TourLabels,
@@ -23,7 +23,8 @@ export function startTour(
   let index = 0;
   let phase: 'idle' | 'moving' | 'rendered' | 'recovery' | 'closed' = 'idle';
   const previous = activeTours.get(document);
-  const focused = document.activeElement;
+  let focused = document.activeElement;
+  while (focused?.shadowRoot?.activeElement) focused = focused.shadowRoot.activeElement;
   const invoker = previous ? previous.invoker : (focused instanceof HTMLElement && focused.isConnected ? focused : null);
   let interactionAdvanced = false;
   let token = 0;
@@ -560,19 +561,7 @@ export function startTour(
     phase = 'closed';
     cleanup();
     if (activeTours.get(document)?.handle === handle) activeTours.delete(document);
-    const blocked = Array.from(document.querySelectorAll(
-      'dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]',
-    )).some(dialog => {
-      if (dialog.contains(invoker) || dialog.closest('[hidden], [inert], [aria-hidden="true"], dialog:not([open])')) return false;
-      if (typeof dialog.checkVisibility === 'function' && !dialog.checkVisibility({ checkVisibilityCSS: true })) return false;
-      if (dialog.getAttribute('aria-modal') === 'true') return true;
-      try {
-        return typeof CSS !== 'undefined' && typeof CSS.supports === 'function'
-          && CSS.supports('selector(:modal)') && dialog.matches(':modal');
-      } catch {
-        return false;
-      }
-    });
+    const blocked = invoker?.isConnected && hasBlockingModal(document, invoker);
     if (!blocked && invoker?.isConnected && !invoker.matches(':disabled') && !invoker.closest('[hidden], [inert], dialog:not([open])')) {
       try { invoker.focus({ preventScroll: true }); } catch { /* A host may remove or disable the invoker. */ }
     }
