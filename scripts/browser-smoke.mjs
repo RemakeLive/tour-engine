@@ -55,6 +55,35 @@ try {
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'invoker');
   console.log('PASS modal pointer, Tab wrapping and invoker restoration');
 
+  for (const mode of ['dialog', 'alertdialog', 'display-none', 'visibility-hidden', 'nonmodal', 'native-modal']) {
+    await reset('<button id="invoker">Start</button><button id="target">Target</button>');
+    await page.evaluate(args => {
+      document.querySelector('#invoker').focus();
+      window.tour = window.startTour([{ selector: '#target', title: 'Focus restoration', body: 'Body' }], args);
+    }, labels);
+    await waitStep('Focus restoration');
+    await page.evaluate(mode => {
+      const native = mode === 'nonmodal' || mode === 'native-modal';
+      const dialog = document.createElement(native ? 'dialog' : 'div');
+      if (!native) {
+        dialog.setAttribute('role', mode === 'alertdialog' ? 'alertdialog' : 'dialog');
+        dialog.setAttribute('aria-modal', 'true');
+      }
+      if (mode === 'display-none') dialog.style.display = 'none';
+      if (mode === 'visibility-hidden') dialog.style.visibility = 'hidden';
+      dialog.innerHTML = '<button id="modal-button">Modal</button>';
+      document.body.append(dialog);
+      if (mode === 'nonmodal') dialog.show();
+      if (mode === 'native-modal') dialog.showModal();
+      if (mode === 'dialog' || mode === 'alertdialog') dialog.querySelector('button').focus();
+    }, mode);
+    await page.evaluate(() => window.tour.stop());
+    await finished(false);
+    const expected = ['dialog', 'alertdialog', 'native-modal'].includes(mode) ? 'modal-button' : 'invoker';
+    assert.equal(await page.evaluate(() => document.activeElement?.id), expected, mode);
+  }
+  console.log('PASS interrupting ARIA/native modals, CSS-hidden modals and nonmodal dialog focus');
+
   await reset('<button tabindex="1">Outside priority</button><button id="target">Target</button>');
   await page.evaluate(args => {
     window.tour = window.startTour([{

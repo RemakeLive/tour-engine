@@ -560,7 +560,20 @@ export function startTour(
     phase = 'closed';
     cleanup();
     if (activeTours.get(document)?.handle === handle) activeTours.delete(document);
-    if (invoker?.isConnected && !invoker.matches(':disabled') && !invoker.closest('[hidden], [inert], dialog:not([open])')) {
+    const blocked = Array.from(document.querySelectorAll(
+      'dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]',
+    )).some(dialog => {
+      if (dialog.contains(invoker) || dialog.closest('[hidden], [inert], [aria-hidden="true"], dialog:not([open])')) return false;
+      if (typeof dialog.checkVisibility === 'function' && !dialog.checkVisibility({ checkVisibilityCSS: true })) return false;
+      if (dialog.getAttribute('aria-modal') === 'true') return true;
+      try {
+        return typeof CSS !== 'undefined' && typeof CSS.supports === 'function'
+          && CSS.supports('selector(:modal)') && dialog.matches(':modal');
+      } catch {
+        return false;
+      }
+    });
+    if (!blocked && invoker?.isConnected && !invoker.matches(':disabled') && !invoker.closest('[hidden], [inert], dialog:not([open])')) {
       try { invoker.focus({ preventScroll: true }); } catch { /* A host may remove or disable the invoker. */ }
     }
     settle(completed);
