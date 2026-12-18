@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
+import { waitForTourFinished } from './tour-finished.mjs';
 
 if (!process.env.REMAKE_UI_ROOT) throw new Error('Set REMAKE_UI_ROOT to the isolated consumer containing Vue and @remakelive/ui');
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -78,7 +79,7 @@ try {
   await page.locator('.ui-tour-title', { hasText: 'Ready' }).waitFor();
   assert.equal(await page.locator('#query').innerText(), 'Mountain');
   await page.getByRole('button', { name: 'Done', exact: true }).click();
-  assert.equal(await page.evaluate(() => window.tour.finished), true);
+  assert.equal(await waitForTourFinished(page), true);
   await clean();
   console.log('PASS real Vue SearchInput v-model and delegated completion');
 
@@ -97,7 +98,7 @@ try {
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.locator('.ui-tour-title', { hasText: 'Drawer finish' }).waitFor();
   await page.getByRole('button', { name: 'Done', exact: true }).click();
-  assert.equal(await page.evaluate(() => window.tour.finished), true);
+  assert.equal(await waitForTourFinished(page), true);
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'drawer-target');
   await clean();
   await dialog.getByRole('button', { name: 'Cerrar' }).click();

@@ -49,7 +49,7 @@ Only one tour per document and module instance is active. Starting another stops
 | State or event | Result |
 | --- | --- |
 | Empty steps, reaching the end, or skipping the final missing target | `finished` resolves `true` |
-| Stop, Skip, Escape, overlay dismissal, `onMissing: 'stop'`, backward skip before the first step, or an error | `finished` resolves `false` |
+| Stop, Skip, Escape or overlay dismissal when they stop the tour, `onMissing: 'stop'`, backward skip before the first step, or an error | `finished` resolves `false` |
 | `autoStart: false` | Waits for a valid `moveTo`; empty tours still complete |
 | `onTargetMissing` returns `false` | Pauses invisibly; only `moveTo` and `stop` can resume or end it |
 | Valid `moveTo` during a pending step | Latest jump wins; old timers, listeners, callbacks and delayed results cannot change it |
@@ -57,9 +57,9 @@ Only one tour per document and module instance is active. Starting another stops
 
 `onFinish` runs once. Active navigation, preparation, readiness, rendering and callback errors go to `onError` and end the tour with `false`. A host callback should handle its own side effects if cancellation occurs: the engine cannot cancel arbitrary host promises.
 
-Use `controlled: true` when the host owns the index. Next, Back, Done and Close invoke their corresponding callbacks without moving; Done falls back to Next, and Close falls back to stopping. Controlled popovers omit Skip. An interactive completion invokes the controlled Next or Done callback. Use `moveTo` in the host to select the next step. Buttons and `next`/`back` are ignored until a step has rendered.
+Use `controlled: true` when the host owns the index. Next, Back, Done and Close invoke their corresponding callbacks without moving; Done falls back to Next, and Close falls back to stopping. A controlled `onCloseClick` must call `stop()` to end the tour. Controlled popovers omit Skip. An interactive completion invokes the controlled Next or Done callback. Use `moveTo` in the host to select the next step. Buttons and `next`/`back` are ignored until a step has rendered.
 
-Blocking popovers focused by the tour expose a labelled modal dialog and cycle Tab within it; interactive steps and `focus: 'none'` or `focus: 'target'` do not trap focus or block pointer access outside the popover. Manual steps retain their navigation controls. The original connected, enabled and non-inert invoker is restored on exit, not between steps. `keyboard: false` leaves Escape and arrow keys to the host; modal Tab cycling remains active.
+Blocking popovers focused by the tour expose a labelled modal dialog and cycle Tab within it; interactive steps, focus demonstrations and `focus: 'none'` or `focus: 'target'` do not trap focus or block pointer access outside the popover. Manual steps retain their navigation controls. The original connected, enabled and non-inert invoker is restored on exit, not between steps. `keyboard: false` leaves Escape and arrow keys to the host; modal Tab cycling remains active.
 
 ## Styles, CSP and trusted HTML
 

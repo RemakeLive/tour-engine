@@ -5,6 +5,7 @@
 .ui-tour-progress { font-size: 11px; color: #8b8b96; }
 .ui-tour-title { margin: 0; font-size: 16px; font-weight: 600; line-height: 20px; }
 .ui-tour-body { min-height: 0; overflow: auto; margin: 0; font-size: 14px; line-height: 20px; color: #c8c8d2; overflow-wrap: anywhere; }
+.ui-tour-body:not(:empty) { min-height: 1lh; }
 .ui-tour-title, .ui-tour-progress, .ui-tour-close { flex-shrink: 0; }
 .ui-tour-row { flex-shrink: 0; flex-wrap: wrap; margin-top: 8px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .ui-tour-button { cursor: pointer; border-radius: 6px; border: 1px solid rgb(255 255 255 / 15%); background: #262631; padding: 4px 12px; font: 500 14px/20px sans-serif; color: white; }

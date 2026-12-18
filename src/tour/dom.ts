@@ -2,7 +2,7 @@ import type { TourCompletion, TourDemoAction, TourStep, TourTarget } from './typ
 
 export function isTextControl(element: Element): element is HTMLInputElement | HTMLTextAreaElement {
   return element instanceof HTMLTextAreaElement || (element instanceof HTMLInputElement
-    && !['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'image', 'hidden'].includes(element.type));
+    && !['checkbox', 'radio', 'button', 'submit', 'reset', 'image', 'hidden'].includes(element.type));
 }
 
 export function editableTarget(target: EventTarget | null): boolean {
@@ -12,7 +12,7 @@ export function editableTarget(target: EventTarget | null): boolean {
 }
 
 export function focusableControl(element: HTMLElement): boolean {
-  if (element.matches(':disabled') || element.tabIndex < 0
+  if (element.matches(':disabled')
     || element.closest('[hidden], [inert], [aria-hidden="true"]')
     || (element instanceof HTMLInputElement && element.type === 'hidden')) return false;
   for (let parent: HTMLElement | null = element; parent; parent = parent.parentElement) {
@@ -50,7 +50,7 @@ export function performAction(element: Element, action: TourDemoAction): void {
     element.click();
     return;
   }
-  if (action.type === 'input' && isTextControl(element)) {
+  if (action.type === 'input' && isTextControl(element) && element.type !== 'file') {
     const value = action.append === true ? `${element.value}${action.value}` : action.value;
     setNativeValue(element, value);
     element.dispatchEvent(new Event('input', { bubbles: true }));

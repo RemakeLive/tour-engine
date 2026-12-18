@@ -65,6 +65,40 @@ describe('editable and interactive controls', () => {
     expect(input('#target').value).toBe(value);
     expect(seen).toHaveBeenCalledOnce();
   });
+
+  test.each(['direct', 'wrapper'])('file input completion works on a %s target', async target => {
+    const host = expectElement(document, '#target', HTMLElement);
+    host.innerHTML = '<input id="control" type="file">';
+    const selector = target === 'direct' ? '#control' : '#target';
+    const tour = startTour([
+      { ...step, selector, completion: { type: 'input' } },
+      { ...step, title: 'Second' },
+    ], labels);
+    await flush();
+    const control = input('#control');
+    expect(document.activeElement).toBe(control);
+    control.dispatchEvent(new Event('input', { bubbles: true }));
+    await flush();
+    expect(tour.current()).toBe(1);
+  });
+
+  test('perform input leaves file inputs unchanged without dispatching input', async () => {
+    document.body.innerHTML = '<input id="target" type="file">';
+    const control = input('#target');
+    const onInput = vi.fn();
+    const onError = vi.fn();
+    control.addEventListener('input', onInput);
+    const tour = startTour([{
+      ...step,
+      perform: { type: 'input', value: 'not-a-file' },
+      performDelayMs: 0,
+    }], labels, { onError });
+    await flush();
+    expect(control.value).toBe('');
+    expect(onInput).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+    expect(tour.active()).toBe(true);
+  });
 });
 
 describe('reentrant hooks and cancellation', () => {
@@ -185,6 +219,47 @@ test('initial Tab enters modal trusted content and ignores hidden controls', asy
   expect(document.activeElement?.classList.contains('ui-tour-popover')).toBe(true);
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
   expect(document.activeElement?.textContent).toBe('Help');
+});
+
+test('negative tabindex can be targeted but is excluded from modal tab order', async () => {
+  const host = expectElement(document, '#target', HTMLElement);
+  host.innerHTML = '<input id="control" tabindex="-1">';
+  const interactive = startTour([{ ...step, completion: { type: 'input' } }], labels);
+  await flush();
+  expect(document.activeElement).toBe(input('#control'));
+  interactive.stop();
+
+  startTour([{ ...step, bodyHtml: '<button tabindex="-1">Excluded</button>' }], labels);
+  await flush();
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+  expect(document.activeElement?.textContent).toBe('Skip');
+});
+
+test('modal Tab order puts positive tabindex before ordinary controls', async () => {
+  document.body.insertAdjacentHTML('afterbegin', '<button tabindex="1">Outside</button>');
+  startTour([{
+    ...step,
+    bodyHtml: '<button>Ordinary</button><button tabindex="2">Priority</button>',
+  }], labels);
+  await flush();
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+  expect(document.activeElement?.textContent).toBe('Priority');
+  window.dispatchEvent(new KeyboardEvent('keydown', {
+    key: 'Tab', shiftKey: true, bubbles: true, cancelable: true,
+  }));
+  expect(document.activeElement?.textContent).toBe('Done');
+});
+
+test('focus demonstrations remain nonmodal and focus the target', async () => {
+  document.body.innerHTML = '<input id="target">';
+  const tour = startTour([{ ...step, perform: { type: 'focus' }, performDelayMs: 0 }], labels);
+  await flush();
+  const popover = expectElement(document, '.ui-tour-popover', HTMLElement);
+  const overlay = expectElement(document, '.ui-tour-overlay', HTMLElement);
+  expect(popover.hasAttribute('aria-modal')).toBe(false);
+  expect(overlay.style.pointerEvents).toBe('none');
+  expect(document.activeElement).toBe(input('#target'));
+  expect(tour.active()).toBe(true);
 });
 
 test('trusted HTML and literal title and body remain distinct', async () => {

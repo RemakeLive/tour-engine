@@ -233,6 +233,7 @@ export function startTour(
       const selector = 'button, a[href], input, select, textarea, [tabindex], [contenteditable="true"]';
       const eligible = (candidate: HTMLElement): boolean => {
         if (overlay.contains(candidate) || !focusableControl(candidate)) return false;
+        if (candidate.tabIndex < 0 && !candidate.hasAttribute('tabindex') && !candidate.isContentEditable) return false;
         if (completion?.type === 'input') return isTextControl(candidate);
         if (completion?.type === 'select') return candidate instanceof HTMLSelectElement;
         if (completion?.type === 'check') return candidate instanceof HTMLInputElement && ['checkbox', 'radio'].includes(candidate.type);
@@ -258,7 +259,7 @@ export function startTour(
     if (!live(version)) return;
     overlay.style.visibility = 'visible';
     const smooth = options.smoothScroll ?? !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    element.scrollIntoView({ block: 'nearest', behavior: smooth ? 'smooth' : 'auto' });
+    element.scrollIntoView({ block: 'nearest', behavior: smooth ? 'smooth' : 'instant' });
     if (!live(version)) return;
 
     pop.innerHTML = '';
@@ -286,11 +287,13 @@ export function startTour(
     title.className = TITLE_CLASSES;
     if (step.titleHtml !== undefined) title.innerHTML = step.titleHtml;
     else title.textContent = step.title;
+    if (!live(version)) return;
     const body = document.createElement('div');
     body.id = `${titleId}-body`;
     body.className = BODY_CLASSES;
     if (step.bodyHtml !== undefined) body.innerHTML = step.bodyHtml;
     else body.textContent = step.body;
+    if (!live(version)) return;
     pop.setAttribute('aria-labelledby', titleId);
     pop.setAttribute('aria-describedby', body.id);
 
@@ -312,7 +315,7 @@ export function startTour(
 
     const handsOff = blocksManualAdvance(step);
     const focus = step.focus ?? (effectiveCompletion(step) ? 'target' : 'popover');
-    const modal = !handsOff && focus === 'popover';
+    const modal = !handsOff && focus === 'popover' && step.perform?.type !== 'focus';
     if (modal) pop.setAttribute('aria-modal', 'true');
     else pop.removeAttribute('aria-modal');
     overlay.style.pointerEvents = modal ? 'auto' : 'none';
@@ -327,6 +330,7 @@ export function startTour(
     }
 
     pop.append(title, body, row);
+    if (!live(version)) return;
     pop.scrollTop = 0;
     body.scrollTop = 0;
     phase = 'rendered';
@@ -494,7 +498,8 @@ export function startTour(
     if (event.key !== 'Tab' || pop.getAttribute('aria-modal') !== 'true') return;
     const focusable = Array.from(pop.querySelectorAll<HTMLElement>(
       'a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]',
-    )).filter(focusableControl);
+    )).filter((element) => element.tabIndex >= 0 && focusableControl(element))
+      .sort((left, right) => (left.tabIndex || Number.MAX_SAFE_INTEGER) - (right.tabIndex || Number.MAX_SAFE_INTEGER));
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
     if (!first || !last) {

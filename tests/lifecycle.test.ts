@@ -476,7 +476,7 @@ describe('focus, content and styles', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
     const a = startTour([step], labels);
     await flush();
-    expect(scroll).toHaveBeenLastCalledWith({ block: 'nearest', behavior: 'auto' });
+    expect(scroll).toHaveBeenLastCalledWith({ block: 'nearest', behavior: 'instant' });
     a.stop();
     const b = startTour([step], labels, { smoothScroll: true });
     await flush();
@@ -484,7 +484,7 @@ describe('focus, content and styles', () => {
     b.stop();
     const c = startTour([step], labels, { smoothScroll: false });
     await flush();
-    expect(scroll).toHaveBeenLastCalledWith({ block: 'nearest', behavior: 'auto' });
+    expect(scroll).toHaveBeenLastCalledWith({ block: 'nearest', behavior: 'instant' });
     c.stop();
     vi.unstubAllGlobals();
   });
