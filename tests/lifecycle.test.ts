@@ -386,6 +386,86 @@ describe('focus, content and styles', () => {
     }
     expect(document.activeElement).toBe(invoker);
   });
+
+  test.each(['dialog', 'alertdialog'])('preserves focus in an interrupting %s modal', async role => {
+    const invoker = element('#invoker');
+    invoker.focus();
+    const tour = startTour([step], labels);
+    await flush();
+    document.body.insertAdjacentHTML('beforeend', `<div role="${role}" aria-modal="true"><button id="modal-button">Modal</button></div>`);
+    const modalButton = element('#modal-button');
+    modalButton.focus();
+    tour.stop();
+    expect(document.activeElement).toBe(modalButton);
+    await expect(tour.finished).resolves.toBe(false);
+  });
+
+  test('restores the invoker inside the same modal host', async () => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="host" role="dialog" aria-modal="true"></div>');
+    const invoker = element('#invoker');
+    element('#host').append(invoker, element('#target'));
+    invoker.focus();
+    const tour = startTour([step], labels);
+    await flush();
+    tour.stop();
+    expect(document.activeElement).toBe(invoker);
+    await expect(tour.finished).resolves.toBe(false);
+  });
+
+  test.each([
+    '<div hidden><div role="dialog" aria-modal="true"></div></div>',
+    '<div inert><div role="dialog" aria-modal="true"></div></div>',
+    '<div aria-hidden="true"><div role="dialog" aria-modal="true"></div></div>',
+    '<dialog><div role="dialog" aria-modal="true"></div></dialog>',
+    '<div style="display:none"><div role="dialog" aria-modal="true"></div></div>',
+    '<div style="visibility:hidden"><div role="dialog" aria-modal="true"></div></div>',
+  ])('restores the invoker when the modal is hidden: %s', async markup => {
+    const invoker = element('#invoker');
+    invoker.focus();
+    const tour = startTour([step], labels);
+    await flush();
+    document.body.insertAdjacentHTML('beforeend', markup);
+    tour.stop();
+    expect(document.activeElement).toBe(invoker);
+    await expect(tour.finished).resolves.toBe(false);
+  });
+
+  test('restores focus and settles when the modal selector is unsupported', async () => {
+    const invoker = element('#invoker');
+    invoker.focus();
+    const tour = startTour([step], labels);
+    await flush();
+    document.body.insertAdjacentHTML('beforeend', '<dialog id="other-dialog" open></dialog>');
+    const dialog = element('#other-dialog');
+    const css = CSS;
+    vi.spyOn(css, 'supports').mockReturnValue(true);
+    vi.stubGlobal('CSS', css);
+    const matches = vi.spyOn(dialog, 'matches').mockImplementation(selector => {
+      if (selector === ':modal') throw new DOMException('Unsupported selector', 'SyntaxError');
+      return Element.prototype.matches.call(dialog, selector);
+    });
+    tour.stop();
+    expect(matches).toHaveBeenCalledWith(':modal');
+    expect(document.activeElement).toBe(invoker);
+    await expect(tour.finished).resolves.toBe(false);
+  });
+
+  test('does not query the modal selector when CSS reports it unsupported', async () => {
+    const invoker = element('#invoker');
+    invoker.focus();
+    const tour = startTour([step], labels);
+    await flush();
+    document.body.insertAdjacentHTML('beforeend', '<dialog id="other-dialog" open></dialog>');
+    const matches = vi.spyOn(element('#other-dialog'), 'matches');
+    const css = CSS;
+    vi.spyOn(css, 'supports').mockReturnValue(false);
+    vi.stubGlobal('CSS', css);
+    tour.stop();
+    expect(matches).not.toHaveBeenCalledWith(':modal');
+    expect(document.activeElement).toBe(invoker);
+    await expect(tour.finished).resolves.toBe(false);
+  });
+
   test('missing targets restore the invoker, but a disconnected invoker is not focused', async () => {
     const invoker = element('#invoker');
     invoker.focus();

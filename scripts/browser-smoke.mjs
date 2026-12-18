@@ -55,6 +55,100 @@ try {
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'invoker');
   console.log('PASS modal pointer, Tab wrapping and invoker restoration');
 
+  for (const mode of ['dialog', 'alertdialog', 'display-none', 'visibility-hidden', 'nonmodal', 'native-modal']) {
+    await reset('<button id="invoker">Start</button><button id="target">Target</button>');
+    await page.evaluate(args => {
+      document.querySelector('#invoker').focus();
+      window.tour = window.startTour([{ selector: '#target', title: 'Focus restoration', body: 'Body' }], args);
+    }, labels);
+    await waitStep('Focus restoration');
+    await page.evaluate(mode => {
+      const native = mode === 'nonmodal' || mode === 'native-modal';
+      const dialog = document.createElement(native ? 'dialog' : 'div');
+      if (!native) {
+        dialog.setAttribute('role', mode === 'alertdialog' ? 'alertdialog' : 'dialog');
+        dialog.setAttribute('aria-modal', 'true');
+      }
+      if (mode === 'display-none') dialog.style.display = 'none';
+      if (mode === 'visibility-hidden') dialog.style.visibility = 'hidden';
+      dialog.innerHTML = '<button id="modal-button">Modal</button>';
+      document.body.append(dialog);
+      if (mode === 'nonmodal') dialog.show();
+      if (mode === 'native-modal') dialog.showModal();
+      if (mode === 'dialog' || mode === 'alertdialog') dialog.querySelector('button').focus();
+    }, mode);
+    await page.evaluate(() => window.tour.stop());
+    await finished(false);
+    const expected = ['dialog', 'alertdialog', 'native-modal'].includes(mode) ? 'modal-button' : 'invoker';
+    assert.equal(await page.evaluate(() => document.activeElement?.id), expected, mode);
+  }
+  console.log('PASS interrupting ARIA/native modals, CSS-hidden modals and nonmodal dialog focus');
+
+  for (const mode of ['visible', 'visible-no-api', 'display-none', 'visibility-hidden', 'hidden', 'inert', 'aria-hidden', 'closed']) {
+    await reset('<button id="invoker">Start</button><button id="target">Target</button>');
+    await page.evaluate(args => {
+      document.querySelector('#invoker').focus();
+      window.tour = window.startTour([{ selector: '#target', title: 'Shadow interruption', body: 'Body' }], args);
+    }, labels);
+    await waitStep('Shadow interruption');
+    await page.evaluate(mode => {
+      const host = document.createElement('div');
+      document.body.append(host);
+      const outer = host.attachShadow({ mode: 'open' });
+      outer.innerHTML = mode === 'closed'
+        ? '<dialog id="wrapper"><div id="nested"></div></dialog>'
+        : '<div id="wrapper"><div id="nested"></div></div>';
+      const wrapper = outer.querySelector('#wrapper');
+      if (mode === 'display-none') wrapper.style.display = 'none';
+      if (mode === 'visibility-hidden') wrapper.style.visibility = 'hidden';
+      if (mode === 'hidden' || mode === 'inert') wrapper.setAttribute(mode, '');
+      if (mode === 'aria-hidden') wrapper.setAttribute('aria-hidden', 'true');
+      window.innerRoot = outer.querySelector('#nested').attachShadow({ mode: 'open' });
+      window.innerRoot.innerHTML = '<div role="dialog" aria-modal="true"><button id="modal-button">Modal</button></div>';
+      const dialog = window.innerRoot.querySelector('[role="dialog"]');
+      if (mode !== 'visible') Object.defineProperty(dialog, 'checkVisibility', { value: undefined });
+      if (mode === 'visible' || mode === 'visible-no-api') dialog.querySelector('button').focus();
+    }, mode);
+    if (mode === 'visible' || mode === 'visible-no-api') {
+      assert.equal(await page.evaluate(() => window.innerRoot.activeElement?.id), 'modal-button', mode);
+    }
+    await page.evaluate(() => window.tour.stop());
+    await finished(false);
+    if (mode === 'visible' || mode === 'visible-no-api') {
+      assert.equal(await page.evaluate(() => window.innerRoot.activeElement?.id), 'modal-button', mode);
+    } else {
+      assert.equal(await page.evaluate(() => document.activeElement?.id), 'invoker', mode);
+    }
+  }
+  console.log('PASS nested shadow modal interruptions and hidden ancestors without checkVisibility');
+
+  for (const mode of ['nested', 'slotted']) {
+    await reset('<div id="host"></div><button id="target">Target</button>');
+    await page.evaluate(({ args, mode }) => {
+      const host = document.querySelector('#host');
+      const root = host.attachShadow({ mode: 'open' });
+      root.innerHTML = mode === 'nested'
+        ? '<div role="dialog" aria-modal="true"><div id="nested"></div></div>'
+        : '<div role="dialog" aria-modal="true"><slot></slot></div>';
+      const invoker = document.createElement('button');
+      invoker.id = 'invoker';
+      if (mode === 'nested') {
+        window.innerRoot = root.querySelector('#nested').attachShadow({ mode: 'open' });
+        window.innerRoot.append(invoker);
+      } else {
+        host.append(invoker);
+      }
+      invoker.focus();
+      window.tour = window.startTour([{ selector: '#target', title: 'Shadow host', body: 'Body' }], args);
+    }, { args: labels, mode });
+    await waitStep('Shadow host');
+    await page.evaluate(() => window.tour.stop());
+    await finished(false);
+    const active = await page.evaluate(mode => mode === 'nested' ? window.innerRoot.activeElement?.id : document.activeElement?.id, mode);
+    assert.equal(active, 'invoker', mode);
+  }
+  console.log('PASS restoration to invokers in nested and slotted modal hosts');
+
   await reset('<button tabindex="1">Outside priority</button><button id="target">Target</button>');
   await page.evaluate(args => {
     window.tour = window.startTour([{

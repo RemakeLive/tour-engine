@@ -19,7 +19,7 @@ Install the GitHub release in a separate consumer project:
 npm install https://github.com/RemakeLive/tour-engine/releases/download/v0.2.0/remakelive-tour-engine-0.2.0.tgz
 ```
 
-Alternatively, install a locally built tarball with `npm install /path/to/remakelive-tour-engine-0.2.0.tgz`.
+Alternatively, install a locally built tarball with `npm install /path/to/remakelive-tour-engine-0.2.1.tgz`.
 
 The package includes an ESM bundle, TypeScript declarations and CSS; it has no runtime dependencies.
 
@@ -61,7 +61,7 @@ Only one tour per document and module instance is active. Starting another stops
 
 Use `controlled: true` when the host owns the index. Next, Back, Done and Close invoke their corresponding callbacks without moving; Done falls back to Next, and Close falls back to stopping. A controlled `onCloseClick` must call `stop()` to end the tour. Controlled popovers omit Skip. An interactive completion invokes the controlled Next or Done callback. Use `moveTo` in the host to select the next step. Buttons and `next`/`back` are ignored until a step has rendered.
 
-Blocking popovers focused by the tour expose a labelled modal dialog and cycle Tab within it; interactive steps, focus demonstrations and `focus: 'none'` or `focus: 'target'` do not trap focus or block pointer access outside the popover. Manual steps retain their navigation controls. The original connected, enabled and non-inert invoker is restored on exit, not between steps. `keyboard: false` leaves Escape and arrow keys to the host; modal Tab cycling remains active.
+Blocking popovers focused by the tour expose a labelled modal dialog and cycle Tab within it; interactive steps, focus demonstrations and `focus: 'none'` or `focus: 'target'` do not trap focus or block pointer access outside the popover. Manual steps retain their navigation controls. The original connected, enabled and non-inert invoker is restored on exit, not between steps, unless a visible modal outside the invoker's host has opened. `keyboard: false` leaves Escape and arrow keys to the host; modal Tab cycling remains active.
 
 ## Styles, CSP and trusted HTML
 
