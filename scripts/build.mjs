@@ -9,3 +9,4 @@ await mkdir('dist', { recursive: true });
 await build({ entryPoints: ['src/index.ts'], outfile: 'dist/index.js', bundle: true, format: 'esm', target: ['es2020'] });
 execFileSync(process.execPath, ['node_modules/typescript/bin/tsc', '-p', 'tsconfig.build.json'], { stdio: 'inherit' });
 await cp('src/tour/tour.css', 'dist/tour.css');
+await writeFile('dist/tour.css.d.ts', 'export {};\n');

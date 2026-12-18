@@ -18,18 +18,26 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./tour.css": "./dist/tour.css"
+    "./tour.css": {
+      "types": "./dist/tour.css.d.ts",
+      "default": "./dist/tour.css"
+    }
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.test.json",
+    "test:package": "node scripts/check-package.mjs",
+    "test:browser": "node scripts/browser-smoke.mjs",
+    "test:remake": "node scripts/remake-smoke.mjs",
     "prepack": "npm run build"
   },
   "devDependencies": {
     "esbuild": "0.28.2",
     "happy-dom": "21.0.4",
+    "playwright": "1.66.0",
     "typescript": "6.0.3",
     "vitest": "5.1.2"
   }

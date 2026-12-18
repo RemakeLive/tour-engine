@@ -1,6 +1,7 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
-import { startTour, type TourStep } from '../src/index.js';
+import { type TourStep } from '../src/index.js';
+import { startTour } from './support/tour.js';
 import { defined } from './support/dom.js';
 import { expectElement, toElement } from './support/dom.js';
 
@@ -19,12 +20,6 @@ function popoverButton(text: string): HTMLButtonElement {
 function clickPopoverButton(text: string): void {
   popoverButton(text).click();
 }
-
-afterEach(() => {
-  document.head.innerHTML = '';
-  document.body.innerHTML = '';
-  window.location.hash = '';
-});
 
 test('waits for an asynchronous tab target without rerunning prepare on relayout', async () => {
   // Arrange: the target appears only after the tab render tick.
@@ -268,7 +263,7 @@ test('click completion lets the target handler open the modal before waiting for
   // Act: the user performs the requested click.
   open.click();
 
-  // Assert: the engine observes the click first, then waits for the modal field.
+  // Assert: the engine observes the click in capture before the app's bubble handler, then waits for the field.
   await vi.waitFor(() => expect(popover().textContent).toContain('Token'));
   tour.stop();
 });

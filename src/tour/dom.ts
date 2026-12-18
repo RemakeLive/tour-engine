@@ -1,14 +1,26 @@
 import type { TourCompletion, TourDemoAction, TourStep, TourTarget } from './types.js';
 
 export function isTextControl(element: Element): element is HTMLInputElement | HTMLTextAreaElement {
-  return element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
+  return element instanceof HTMLTextAreaElement || (element instanceof HTMLInputElement
+    && !['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'image', 'hidden'].includes(element.type));
 }
 
 export function editableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
-  return isTextControl(target) || target instanceof HTMLSelectElement || target.isContentEditable;
+  return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
+    || target instanceof HTMLSelectElement || target.isContentEditable;
 }
 
+export function focusableControl(element: HTMLElement): boolean {
+  if (element.matches(':disabled') || element.tabIndex < 0
+    || element.closest('[hidden], [inert], [aria-hidden="true"]')
+    || (element instanceof HTMLInputElement && element.type === 'hidden')) return false;
+  for (let parent: HTMLElement | null = element; parent; parent = parent.parentElement) {
+    const style = window.getComputedStyle(parent);
+    if (style.display === 'none' || style.visibility === 'hidden') return false;
+  }
+  return true;
+}
 export function setNativeValue(
   control: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement,
   value: string,
@@ -49,7 +61,7 @@ export function performAction(element: Element, action: TourDemoAction): void {
     dispatchInputAndChange(element);
     return;
   }
-  if (action.type === 'check' && element instanceof HTMLInputElement) {
+  if (action.type === 'check' && element instanceof HTMLInputElement && ['checkbox', 'radio'].includes(element.type)) {
     element.checked = action.checked;
     dispatchInputAndChange(element);
   }
@@ -69,7 +81,7 @@ export function completionMatches(element: Element, completion: TourCompletion):
   if (completion.type === 'select' && element instanceof HTMLSelectElement) {
     return completion.value === undefined || element.value === completion.value;
   }
-  if (completion.type === 'check' && element instanceof HTMLInputElement) {
+  if (completion.type === 'check' && element instanceof HTMLInputElement && ['checkbox', 'radio'].includes(element.type)) {
     return completion.checked === undefined || element.checked === completion.checked;
   }
   return false;
@@ -96,8 +108,4 @@ export function visibleTarget(element: Element): boolean {
     return element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
   }
   return true;
-}
-
-export function waitDelay(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 40));
 }
