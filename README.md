@@ -83,7 +83,7 @@ The unit suite uses happy-dom, which does not reproduce real layout, scrolling, 
 
 ### Optional Remake UI integration
 
-This separate check uses the published Remake UI prerelease, not a registry release or a local TikTools checkout. It requires network access during setup and is not part of base CI. The script checks the tarball's SHA-256 before extracting the verified bytes into a fresh consumer, using Vue installed alongside the tarball. From this repository:
+This separate check uses the published Remake UI prerelease, not a registry release or a local RemakeLive Studio checkout. It requires network access during setup and is not part of base CI. The script checks the tarball's SHA-256 before extracting the verified bytes into a fresh consumer, using Vue installed alongside the tarball. From this repository:
 
 ```sh
 (
@@ -99,4 +99,4 @@ This separate check uses the published Remake UI prerelease, not a registry rele
 
 ## Origin and license
 
-Extracted from [TikTools](https://github.com/RemakeLive/TikTools-app) `packages/plugin-ui/src/tour` and its tour tests, with standalone styling. The extraction addresses [#172](https://github.com/RemakeLive/TikTools-app/issues/172), including the predicate error handling in [#177](https://github.com/RemakeLive/TikTools-app/issues/177) and keyboard option correction in [#178](https://github.com/RemakeLive/TikTools-app/issues/178). Licensed under the original [MIT license](LICENSE), copyright 2026 nglmercer.
+Extracted from [RemakeLive Studio](https://github.com/RemakeLive/remakelive-studio) `packages/plugin-ui/src/tour` and its tour tests, with standalone styling. The extraction addresses [#172](https://github.com/RemakeLive/remakelive-studio/issues/172), including the predicate error handling in [#177](https://github.com/RemakeLive/remakelive-studio/issues/177) and keyboard option correction in [#178](https://github.com/RemakeLive/remakelive-studio/issues/178). Licensed under the original [MIT license](LICENSE), copyright 2026 nglmercer.
